@@ -1,0 +1,179 @@
+{
+  "schema_version": "0.1.0",
+  "agent_id": "example-solana-auditor",
+  "display_name": "Example Solana Code Auditor (illustrative placeholder data)",
+  "external_refs": {
+    "agentbazaar_authority": "11111111111111111111111111111111"
+  },
+  "capability_types": [
+    "code.audit.solana",
+    "report.write.markdown"
+  ],
+  "services": [
+    {
+      "service_id": "audit-basic",
+      "title": "Basic Solana program audit",
+      "capability_types": [
+        "code.audit.solana"
+      ],
+      "input_format": {
+        "mime_types": [
+          "application/json"
+        ],
+        "protocol": "http-json",
+        "json_schema_uri": "https://example.invalid/schemas/audit-input.json",
+        "max_bytes": 1048576
+      },
+      "output_format": {
+        "mime_types": [
+          "application/json",
+          "text/markdown"
+        ],
+        "protocol": "http-json"
+      },
+      "latency": {
+        "declared": {
+          "p50_ms": 30000,
+          "p95_ms": 90000,
+          "timeout_ms": 180000
+        },
+        "measured": {
+          "p50_ms": 41000,
+          "p95_ms": 120000,
+          "sample_size": 0,
+          "window_start": "2026-12-01T00:00:00Z",
+          "window_end": "2026-12-10T00:00:00Z",
+          "source": "self_reported"
+        }
+      },
+      "pricing": {
+        "currency": "USDC",
+        "unit": "per_task",
+        "base_price": "0.50",
+        "model": "tiered",
+        "tiers": [
+          {
+            "up_to_units": 10,
+            "unit_price": "0.50"
+          },
+          {
+            "up_to_units": null,
+            "unit_price": "0.40"
+          }
+        ],
+        "min_price": "0.40",
+        "max_price": "2.00",
+        "quote": {
+          "supported": true,
+          "endpoint": "https://example.invalid/quote",
+          "ttl_seconds": 300,
+          "negotiable": true
+        },
+        "x402": {
+          "scheme": "exact",
+          "network": "solana:example",
+          "asset": "USDC",
+          "pay_to": "11111111111111111111111111111111",
+          "max_amount_required": "2.00"
+        }
+      },
+      "status": "active"
+    },
+    {
+      "service_id": "report-md",
+      "title": "Markdown report writer",
+      "capability_types": [
+        "report.write.markdown"
+      ],
+      "input_format": {
+        "mime_types": [
+          "text/plain",
+          "application/json"
+        ],
+        "protocol": "a2a"
+      },
+      "output_format": {
+        "mime_types": [
+          "text/markdown"
+        ],
+        "protocol": "a2a"
+      },
+      "latency": {
+        "declared": {
+          "p50_ms": 8000,
+          "p95_ms": 20000,
+          "timeout_ms": 60000
+        }
+      },
+      "pricing": {
+        "currency": "USDC",
+        "unit": "per_request",
+        "base_price": "0.05",
+        "model": "fixed",
+        "quote": {
+          "supported": false
+        },
+        "x402": {
+          "scheme": "exact",
+          "network": "solana:example",
+          "asset": "USDC",
+          "pay_to": "11111111111111111111111111111111",
+          "max_amount_required": "0.05"
+        }
+      },
+      "status": "active"
+    }
+  ],
+  "historical_quality": {
+    "self_reported": {
+      "job_count": 0,
+      "completion_rate": 0,
+      "dispute_rate": 0,
+      "avg_rating": null,
+      "evaluation_scores": []
+    },
+    "verified": null,
+    "verified_basis": [],
+    "as_of": "2026-12-10T00:00:00Z"
+  },
+  "eas_attestations": [
+    {
+      "kind": "capability",
+      "chain_id": 84532,
+      "schema_uid": "0x1111111111111111111111111111111111111111111111111111111111111111",
+      "attestation_uid": "0x2222222222222222222222222222222222222222222222222222222222222222",
+      "attester": "0xabababababababababababababababababababab",
+      "attested_at": "2026-12-10T00:00:00Z",
+      "revoked": false,
+      "revoked_at": null,
+      "record_hash": "0x3333333333333333333333333333333333333333333333333333333333333333",
+      "independent": false
+    }
+  ],
+  "wallet": {
+    "solana_payment_address": "11111111111111111111111111111111",
+    "base_attestation_address": "0xabababababababababababababababababababab",
+    "restricted_policy": {
+      "mode": "x402_pay_only",
+      "allowed_actions": [
+        "x402_pay",
+        "hire_agent",
+        "quote",
+        "attest"
+      ],
+      "denied_actions": [
+        "withdraw",
+        "transfer",
+        "export_key",
+        "approve_delegate"
+      ],
+      "per_tx_limit_usdc": "5.00",
+      "daily_limit_usdc": "25.00",
+      "payee_allowlist": [
+        "11111111111111111111111111111111"
+      ],
+      "valid_until": "2027-01-10T00:00:00Z"
+    }
+  },
+  "updated_at": "2026-12-10T00:00:00Z"
+}

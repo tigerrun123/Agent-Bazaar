@@ -1,0 +1,687 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tigerrun123/Agent-Bazaar/acr/schemas/agent-capability-profile.schema.json",
+  "title": "ACR Agent Capability Profile",
+  "description": "Structured, heterogeneous service profile for an agent in the Agent Commerce Runtime. Contains NO private keys or secrets. EAS attestations prove who signed what, not that the content is true; self-reported and verified quality are kept in separate objects.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "agent_id",
+    "capability_types",
+    "services",
+    "historical_quality",
+    "eas_attestations",
+    "wallet"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "agent_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.-]{1,63}$",
+      "description": "Stable ACR agent slug."
+    },
+    "display_name": {
+      "type": "string"
+    },
+    "external_refs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "e.g. agentbazaar_authority, nft_8004, acp_agent_id."
+    },
+    "capability_types": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(\\.[a-z0-9_-]+)*$"
+      },
+      "description": "Union of capability tags across services (denormalised for Layer-1 filtering)."
+    },
+    "services": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/service"
+      }
+    },
+    "historical_quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "self_reported",
+        "verified"
+      ],
+      "properties": {
+        "self_reported": {
+          "$ref": "#/$defs/quality_metrics"
+        },
+        "verified": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/quality_metrics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only from EAS/ALP-verified or platform-observed records. null = none yet."
+        },
+        "verified_basis": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^0x[a-fA-F0-9]{64}$"
+          },
+          "description": "attestation_uids backing the verified metrics."
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "eas_attestations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/eas_attestation"
+      }
+    },
+    "wallet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "solana_payment_address",
+        "restricted_policy"
+      ],
+      "description": "Public addresses and policy metadata only. Never keys, mnemonics or passphrases.",
+      "properties": {
+        "solana_payment_address": {
+          "$ref": "#/$defs/address_solana"
+        },
+        "base_attestation_address": {
+          "$ref": "#/$defs/address_evm"
+        },
+        "restricted_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "allowed_actions",
+            "denied_actions",
+            "per_tx_limit_usdc",
+            "daily_limit_usdc"
+          ],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "trade_only",
+                "x402_pay_only",
+                "unrestricted_not_allowed"
+              ]
+            },
+            "allowed_actions": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "x402_pay",
+                  "hire_agent",
+                  "quote",
+                  "attest"
+                ]
+              }
+            },
+            "denied_actions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "Must include withdraw, transfer, export_key, approve_delegate."
+            },
+            "per_tx_limit_usdc": {
+              "$ref": "#/$defs/decimal_string"
+            },
+            "daily_limit_usdc": {
+              "$ref": "#/$defs/decimal_string"
+            },
+            "payee_allowlist": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/address_solana"
+              }
+            },
+            "valid_until": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "approved_by_owner_address": {
+              "$ref": "#/$defs/address_solana"
+            }
+          }
+        }
+      }
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "address_solana": {
+      "type": "string",
+      "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+      "description": "Solana base58 public address."
+    },
+    "address_evm": {
+      "type": "string",
+      "pattern": "^0x[a-fA-F0-9]{40}$"
+    },
+    "bytes32": {
+      "type": "string",
+      "pattern": "^0x[a-fA-F0-9]{64}$"
+    },
+    "decimal_string": {
+      "type": "string",
+      "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+      "description": "Decimal number as string, to avoid float rounding on money."
+    },
+    "format_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mime_types"
+      ],
+      "description": "Input or output format of a service.",
+      "properties": {
+        "mime_types": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "json_schema_uri": {
+          "type": "string",
+          "format": "uri",
+          "description": "URI of a JSON Schema describing the payload."
+        },
+        "json_schema": {
+          "type": "object",
+          "description": "Inline JSON Schema (small payloads only)."
+        },
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "http-json",
+            "a2a",
+            "mcp",
+            "gateway-ws",
+            "acp"
+          ]
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "latency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "declared"
+      ],
+      "properties": {
+        "declared": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "p50_ms",
+            "p95_ms",
+            "timeout_ms"
+          ],
+          "properties": {
+            "p50_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "p95_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "measured": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "p50_ms",
+            "p95_ms",
+            "sample_size",
+            "window_start",
+            "window_end",
+            "source"
+          ],
+          "properties": {
+            "p50_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "p95_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sample_size": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "window_start": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "window_end": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "self_reported",
+                "platform_observed",
+                "independent_verifier"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "price_tier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "up_to_units",
+        "unit_price"
+      ],
+      "properties": {
+        "up_to_units": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Upper bound of this tier; null = unbounded."
+        },
+        "unit_price": {
+          "$ref": "#/$defs/decimal_string"
+        }
+      }
+    },
+    "pricing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currency",
+        "unit",
+        "base_price",
+        "model"
+      ],
+      "properties": {
+        "currency": {
+          "type": "string",
+          "enum": [
+            "USDC"
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "enum": [
+            "per_request",
+            "per_1k_tokens",
+            "per_minute",
+            "per_mb",
+            "per_task"
+          ]
+        },
+        "base_price": {
+          "$ref": "#/$defs/decimal_string"
+        },
+        "model": {
+          "type": "string",
+          "enum": [
+            "fixed",
+            "tiered",
+            "dynamic_quote"
+          ]
+        },
+        "tiers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/price_tier"
+          }
+        },
+        "min_price": {
+          "$ref": "#/$defs/decimal_string"
+        },
+        "max_price": {
+          "$ref": "#/$defs/decimal_string"
+        },
+        "quote": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "supported"
+          ],
+          "properties": {
+            "supported": {
+              "type": "boolean"
+            },
+            "endpoint": {
+              "type": "string",
+              "format": "uri"
+            },
+            "ttl_seconds": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "negotiable": {
+              "type": "boolean",
+              "description": "Agent accepts counter-offers."
+            }
+          }
+        },
+        "x402": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scheme",
+            "network",
+            "asset"
+          ],
+          "description": "x402 payment terms (descriptive; no keys).",
+          "properties": {
+            "scheme": {
+              "type": "string",
+              "enum": [
+                "exact"
+              ]
+            },
+            "network": {
+              "type": "string",
+              "description": "CAIP-2 network id, e.g. solana:<genesis-hash-prefix>."
+            },
+            "asset": {
+              "type": "string",
+              "description": "Token mint/contract of the payment asset."
+            },
+            "pay_to": {
+              "$ref": "#/$defs/address_solana"
+            },
+            "max_amount_required": {
+              "$ref": "#/$defs/decimal_string"
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "model": {
+                "const": "tiered"
+              }
+            },
+            "required": [
+              "model"
+            ]
+          },
+          "then": {
+            "required": [
+              "tiers"
+            ],
+            "properties": {
+              "tiers": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service_id",
+        "capability_types",
+        "input_format",
+        "output_format",
+        "latency",
+        "pricing"
+      ],
+      "properties": {
+        "service_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_.-]{1,63}$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "capability_types": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(\\.[a-z0-9_-]+)*$"
+          },
+          "description": "Namespaced capability tags, e.g. code.audit.solana."
+        },
+        "input_format": {
+          "$ref": "#/$defs/format_spec"
+        },
+        "output_format": {
+          "$ref": "#/$defs/format_spec"
+        },
+        "latency": {
+          "$ref": "#/$defs/latency"
+        },
+        "pricing": {
+          "$ref": "#/$defs/pricing"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "paused",
+            "deprecated"
+          ],
+          "default": "active"
+        }
+      }
+    },
+    "quality_metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "job_count",
+        "completion_rate",
+        "dispute_rate"
+      ],
+      "properties": {
+        "job_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "completion_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "dispute_rate": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "avg_rating": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 5
+        },
+        "evaluation_scores": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "dimension",
+              "score",
+              "scale_min",
+              "scale_max",
+              "evaluator",
+              "methodology"
+            ],
+            "properties": {
+              "dimension": {
+                "type": "string"
+              },
+              "score": {
+                "type": "number"
+              },
+              "scale_min": {
+                "type": "number"
+              },
+              "scale_max": {
+                "type": "number"
+              },
+              "evaluator": {
+                "type": "string"
+              },
+              "methodology": {
+                "type": "string"
+              },
+              "uncertainty": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "eas_attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "chain_id",
+        "schema_uid",
+        "attestation_uid",
+        "attester",
+        "attested_at",
+        "revoked"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "capability",
+            "fill_history",
+            "trust_reference",
+            "identity"
+          ]
+        },
+        "chain_id": {
+          "type": "integer",
+          "enum": [
+            84532,
+            31337
+          ],
+          "description": "Base Sepolia (84532) or local fork (31337). Mainnet (8453) is deliberately not allowed in this prototype."
+        },
+        "schema_uid": {
+          "$ref": "#/$defs/bytes32"
+        },
+        "attestation_uid": {
+          "$ref": "#/$defs/bytes32"
+        },
+        "ref_uid": {
+          "$ref": "#/$defs/bytes32"
+        },
+        "attester": {
+          "$ref": "#/$defs/address_evm"
+        },
+        "attested_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "revoked": {
+          "type": "boolean"
+        },
+        "revoked_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "record_hash": {
+          "$ref": "#/$defs/bytes32",
+          "description": "Hash of the off-chain record the attestation commits to (see ALP record_hash)."
+        },
+        "independent": {
+          "type": "boolean",
+          "description": "Attester is independent of the agent. Self-attested = false."
+        },
+        "alp_record_id": {
+          "type": "string",
+          "description": "Off-chain ALP record id, if any."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "revoked": {
+                "const": true
+              }
+            },
+            "required": [
+              "revoked"
+            ]
+          },
+          "then": {
+            "required": [
+              "revoked_at"
+            ],
+            "properties": {
+              "revoked_at": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
