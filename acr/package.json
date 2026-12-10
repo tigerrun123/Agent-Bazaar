@@ -1,0 +1,7 @@
+{
+  "name": "acr",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "ACR prototype (local only). Not part of the upstream Agent-Bazaar packages."
+}

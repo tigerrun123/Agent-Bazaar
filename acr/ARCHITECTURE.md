@@ -79,3 +79,11 @@
 ## 6. 本次交付与硬规则
 - 本次只含：本文、`acr/schemas/*.json`、`acr/interfaces/matching.ts`（仅接口，无实现）。
 - 不下单、不转账、不提现、不碰主网；任何密钥/令牌只能经安全输入框或环境变量提供，不进代码和仓库；不合并 `main`。
+
+## 7. Phase 2 第一步：已实现（纯本地）
+- `acr/src/profile-mapper.ts`：JSON（snake_case）⇄ TS（camelCase）显式映射，含往返测试。
+- `acr/src/functional-matcher.ts`：第 1 层硬过滤，逐 (agent, service) 输出结构化淘汰原因。EAS 只按画像内字段判断（撤销/过期/类型/链/独立性），**不读链**，链上核验仍是 `IEasTrustVerifier` 的待办。`allowSplit=true` 暂不支持（直接抛错）。
+- `acr/src/price-matcher.ts`：第 2 层打分（价格、延迟 p95、历史质量）与 `TwoLayerMatchingEngine`；默认只用**已验证**质量，自报数据不参与（可显式选择折半使用）；每个候选返回分项得分。
+- `acr/src/wallet-policy.ts`：`IRestrictedWalletPolicy` 的只读内存骨架，**占位**，等 Bruce 决定 Solana 链下策略代理 vs 链上限额；不签名、不碰密钥。
+- 测试与运行：`bash acr/scripts/run-tests.sh`（编译到 gitignored 的 `acr/.build`，再用 `node --test`）。
+- 对 `interfaces/matching.ts` 的唯一改动：`PolicyDenialReason` 增加 `"invalid_request"`。

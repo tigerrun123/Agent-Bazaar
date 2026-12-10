@@ -391,7 +391,9 @@ export type PolicyDenialReason =
   | "daily_limit_exceeded"
   | "payee_not_allowlisted"
   | "policy_expired"
-  | "policy_missing";
+  | "policy_missing"
+  /** Added in Phase 2: malformed or missing amount/payee on a value-moving action. */
+  | "invalid_request";
 
 export interface PolicyDecision {
   allowed: boolean;
