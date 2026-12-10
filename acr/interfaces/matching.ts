@@ -147,6 +147,43 @@ export interface EasAttestationRef {
   /** Attester is independent of the agent (self-attested = false). */
   independent?: boolean;
   alpRecordId?: string;
+  /** On-chain expiration time, if known (null/undefined = no expiry known). Phase 3 addition. */
+  expiresAt?: IsoDateTime | null;
+  /** Result of the last read-only on-chain verification, if one was performed. Phase 3 addition. */
+  verification?: EasVerificationSummary;
+}
+
+/** Outcome of an on-chain (read-only) check of one attestation. Phase 3 addition. */
+export type EasVerificationStatus =
+  | "verified"
+  | "not_found"
+  | "revoked"
+  | "expired"
+  | "attester_mismatch"
+  | "schema_mismatch"
+  | "recipient_mismatch"
+  | "record_hash_mismatch"
+  | "uid_mismatch"
+  | "invalid_uid"
+  | "chain_not_allowed"
+  | "reader_unavailable"
+  | "read_error";
+
+/** Individual findings; one verification can have several. */
+export type EasMismatch =
+  | "revoked"
+  | "expired"
+  | "attester"
+  | "schema"
+  | "recipient"
+  | "record_hash"
+  | "ref_uid"
+  | "uid";
+
+export interface EasVerificationSummary {
+  status: EasVerificationStatus;
+  checkedAt: IsoDateTime;
+  mismatches: EasMismatch[];
 }
 
 export type WalletAction = "x402_pay" | "hire_agent" | "quote" | "attest";
@@ -431,6 +468,30 @@ export interface EasVerificationResult {
   /** Always states the limit: an attestation proves who signed what, not that it is true. */
   disclaimer: string;
   error?: string;
+  /** Phase 3 additions (optional, so existing producers/consumers keep compiling). */
+  status?: EasVerificationStatus;
+  chainId?: number;
+  /** Every finding, not just the first. Empty when status is "verified". */
+  mismatches?: EasMismatch[];
+  /** Recipient equals the expected recipient; undefined when no expectation was given. */
+  recipientMatches?: boolean;
+  /** What the chain actually says (read-only). Present only when the attestation was found. */
+  onChain?: EasOnChainSnapshot;
+  /** Things that could not be checked (for example expiry when the reader does not expose it). */
+  notes?: string[];
+}
+
+export interface EasOnChainSnapshot {
+  uid: Bytes32;
+  schemaUid: Bytes32;
+  attester: EvmAddress;
+  recipient: EvmAddress;
+  refUid?: Bytes32;
+  issuedAt: IsoDateTime;
+  /** null = no expiry; undefined = reader did not provide it. */
+  expiresAt?: IsoDateTime | null;
+  revoked: boolean;
+  revokedAt: IsoDateTime | null;
 }
 
 /** Reads and verifies EAS attestations on Base Sepolia / local fork. Read-only. */
@@ -475,6 +536,10 @@ export interface LedgerPublishResult {
   duplicate: boolean;
   ledgerRecordId?: string;
   error?: string;
+  /** Phase 3 additions (optional). */
+  httpStatus?: number;
+  /** True for network errors, HTTP 5xx and 429: the caller may retry the same event (idempotent). */
+  retryable?: boolean;
 }
 
 /** Pushes trade/settlement events to Ledger Staff for double-entry bookkeeping. */

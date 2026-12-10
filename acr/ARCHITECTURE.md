@@ -87,3 +87,10 @@
 - `acr/src/wallet-policy.ts`：`IRestrictedWalletPolicy` 的只读内存骨架，**占位**，等 Bruce 决定 Solana 链下策略代理 vs 链上限额；不签名、不碰密钥。
 - 测试与运行：`bash acr/scripts/run-tests.sh`（编译到 gitignored 的 `acr/.build`，再用 `node --test`）。
 - 对 `interfaces/matching.ts` 的唯一改动：`PolicyDenialReason` 增加 `"invalid_request"`。
+
+## 8. Phase 3：EAS 只读核验 + Ledger 本地记账适配器（已实现，离线测试）
+- `acr/src/eas-verifier.ts`：`IEasTrustVerifier` 的实现。**仅允许链 84532（Base Sepolia）和 31337（本地 fork）；8453（Base 主网）及任何未知链在代码中被显式拒绝**（构造期 + 每次读取前）。读取器可插拔；`AlpEasReader` 包装 ALP 的 `BaseEasAdapter.readAttestation`（只读，且先调用 `assertChain()`）。结果映射回画像字段（schemaUid/attestationUid/attester/revoked/revokedAt/issuedAt/expiresAt/chainId）并给出状态与不一致标记（revoked/expired/attester/schema/recipient/record_hash/ref_uid/uid/not found）。`reconcileProfileEas` 只在 uid/attester/schema 全部一致时用链上事实覆盖；查不到、读取失败、链不允许时**不改动、不编造**。核验失败的 attestation 不能满足第 1 层 EAS 要求。
+- `acr/src/ledger-publisher.ts`：`ILedgerWebhookPublisher` 的实现，目标 `POST /v1/tools/record_economic_event`。默认仅 127.0.0.1/localhost/[::1]；外部主机须显式白名单且 https。令牌由调用方注入（`tokenFromEnv` 只读传入的 env 对象），错误信息中脱敏。ALP 实际 schema 没有 `source_ref`，所以任务/事件类型放在 `event_id`/`memo`/evidence.content`；`event_id = idempotency_key = acr:<job>:<type>`。仅映射 `quote_accepted`（hypothetical、未结算）和 `settlement_recorded`（real，必须带支付证据）；其余事件类型明确“不发送”。从不设置 `attest`。
+- 记账以 `ownAgentId` 视角入账。卖方带手续费时显式三行分录（现金 1110 借净额、手续费科目借费用、4200 贷毛额），手续费科目必须配置，不猜默认值。**这些科目与手续费口径需要 Ledger Staff 复核。**
+- 未覆盖：退款/争议/payment_authorized/job_completed 的记账映射；对真实 ALP 服务与 Base Sepolia RPC 的集成测试（本机 ALP 未安装依赖、无 RPC）；ALP 的 `readAttestation` 不返回 expirationTime，因此过期只在画像已有 `expiresAt` 时判断，否则给出提示。
+- 对 `interfaces/matching.ts` 与 JSON schema 的改动均为**可选字段的增量**（`expires_at`、`verification`）。

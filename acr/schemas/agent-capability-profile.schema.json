@@ -656,6 +656,65 @@
         "alp_record_id": {
           "type": "string",
           "description": "Off-chain ALP record id, if any."
+        },
+        "expires_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "On-chain expiration time if known; null = no expiry."
+        },
+        "verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "checked_at",
+            "mismatches"
+          ],
+          "description": "Result of the last read-only on-chain verification (written by the ACR EAS verifier, never by the agent).",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "verified",
+                "not_found",
+                "revoked",
+                "expired",
+                "attester_mismatch",
+                "schema_mismatch",
+                "recipient_mismatch",
+                "record_hash_mismatch",
+                "uid_mismatch",
+                "invalid_uid",
+                "chain_not_allowed",
+                "reader_unavailable",
+                "read_error"
+              ]
+            },
+            "checked_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "mismatches": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "revoked",
+                  "expired",
+                  "attester",
+                  "schema",
+                  "recipient",
+                  "record_hash",
+                  "ref_uid",
+                  "uid"
+                ]
+              },
+              "uniqueItems": true
+            }
+          }
         }
       },
       "allOf": [

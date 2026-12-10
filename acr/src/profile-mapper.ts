@@ -16,6 +16,9 @@ import type {
   AgentCapabilityProfile,
   AgentService,
   EasAttestationRef,
+  EasMismatch,
+  EasVerificationStatus,
+  EasVerificationSummary,
   FormatSpec,
   HistoricalQuality,
   LatencyProfile,
@@ -86,6 +89,11 @@ const PRICING_MODELS = ["fixed", "tiered", "dynamic_quote"] as const;
 const SERVICE_STATUS = ["active", "paused", "deprecated"] as const;
 const EAS_KINDS = ["capability", "fill_history", "trust_reference", "identity"] as const;
 const POLICY_MODES = ["trade_only", "x402_pay_only", "unrestricted_not_allowed"] as const;
+const EAS_STATUSES = [
+  "verified", "not_found", "revoked", "expired", "attester_mismatch", "schema_mismatch", "recipient_mismatch",
+  "record_hash_mismatch", "uid_mismatch", "invalid_uid", "chain_not_allowed", "reader_unavailable", "read_error",
+] as const satisfies readonly EasVerificationStatus[];
+const EAS_MISMATCHES = ["revoked", "expired", "attester", "schema", "recipient", "record_hash", "ref_uid", "uid"] as const satisfies readonly EasMismatch[];
 const WALLET_ACTIONS = ["x402_pay", "hire_agent", "quote", "attest"] as const;
 
 /* ------------------------------ JSON -> TS ------------------------------ */
@@ -246,6 +254,20 @@ function easFromJson(v: unknown, path: string): EasAttestationRef {
     recordHash: opt(o, "record_hash", str, path),
     independent: opt(o, "independent", bool, path),
     alpRecordId: opt(o, "alp_record_id", str, path),
+    expiresAt: o.expires_at === undefined ? undefined : o.expires_at === null ? null : str(o.expires_at, path + ".expires_at"),
+    verification: opt(
+      o,
+      "verification",
+      (x, p): EasVerificationSummary => {
+        const vo = obj(x, p);
+        return {
+          status: oneOf(vo.status, EAS_STATUSES, p + ".status"),
+          checkedAt: str(vo.checked_at, p + ".checked_at"),
+          mismatches: arr(vo.mismatches, p + ".mismatches").map((m, i) => oneOf(m, EAS_MISMATCHES, p + ".mismatches[" + i + "]")),
+        };
+      },
+      path,
+    ),
   } as EasAttestationRef);
 }
 
@@ -413,6 +435,10 @@ export function profileToJson(p: AgentCapabilityProfile): Obj {
         record_hash: a.recordHash,
         independent: a.independent,
         alp_record_id: a.alpRecordId,
+        expires_at: a.expiresAt,
+        verification:
+          a.verification &&
+          { status: a.verification.status, checked_at: a.verification.checkedAt, mismatches: a.verification.mismatches },
       }),
     ),
     wallet: clean({

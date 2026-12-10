@@ -97,12 +97,30 @@ export function evaluateEasRequirement(
     let schemaExcluded = 0;
     let notIndependent = 0;
     let stale = 0;
+    let expired = 0;
+    let unverified = 0;
     let badTimestamp = 0;
     const ok: EasAttestationRef[] = [];
     for (const a of onChain) {
       if (a.revoked || (a.revokedAt !== undefined && a.revokedAt !== null)) {
         revoked++;
         continue;
+      }
+      // a failed on-chain verification (written by EasTrustVerifier) disqualifies the claim
+      if (a.verification !== undefined && a.verification.status !== "verified") {
+        unverified++;
+        continue;
+      }
+      if (a.expiresAt !== undefined && a.expiresAt !== null) {
+        const exp = Date.parse(a.expiresAt);
+        if (Number.isNaN(exp)) {
+          badTimestamp++;
+          continue;
+        }
+        if (exp <= now.getTime()) {
+          expired++;
+          continue;
+        }
       }
       if (req.allowedSchemaUids && req.allowedSchemaUids.length > 0 && !req.allowedSchemaUids.includes(a.schemaUid)) {
         schemaExcluded++;
@@ -129,10 +147,10 @@ export function evaluateEasRequirement(
         kind +
           ": need " + minCount + ", qualifying " + ok.length +
           " (on_chain=" + onChain.length + ", revoked=" + revoked + ", schema_excluded=" + schemaExcluded +
-          ", not_independent=" + notIndependent + ", stale=" + stale + ", bad_timestamp=" + badTimestamp + ")",
+          ", not_independent=" + notIndependent + ", stale=" + stale + ", expired=" + expired + ", unverified=" + unverified + ", bad_timestamp=" + badTimestamp + ")",
       );
-      if (revoked > 0 || schemaExcluded > 0 || notIndependent > 0 || badTimestamp > 0) reasons.add("attestation_revoked_or_unverified");
-      if (onChain.length === 0 || stale > 0) reasons.add("eas_requirement_unmet");
+      if (revoked > 0 || schemaExcluded > 0 || notIndependent > 0 || unverified > 0 || badTimestamp > 0) reasons.add("attestation_revoked_or_unverified");
+      if (onChain.length === 0 || stale > 0 || expired > 0) reasons.add("eas_requirement_unmet");
       if (reasons.size === 0) reasons.add("eas_requirement_unmet");
     }
   }
