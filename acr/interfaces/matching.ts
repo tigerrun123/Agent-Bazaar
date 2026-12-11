@@ -391,10 +391,133 @@ export interface IPriceMatcher {
   ): Promise<PriceMatchResult>;
 }
 
-/** Both layers composed. Layer 2 only ever sees Layer-1 survivors. */
+/* ------------------------------------------------------------------ */
+/* Layer 3 — Semantic similarity (OPTIONAL, disabled by default)       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Vector produced by an ITextEmbedder. Dense (number[]) for neural embedders, sparse (term -> weight) for TF-IDF.
+ * Both vectors of a comparison must be of the same kind (and dense ones of the same length).
+ */
+export type TextVector = readonly number[] | ReadonlyMap<string, number>;
+
+/**
+ * Pluggable local text embedder. The built-in default is TF-IDF (zero dependencies); a local
+ * sentence-transformers / ONNX model can implement this interface without any change to callers.
+ * Implementations MUST be local (no network), deterministic for the same input, and must not read keys.
+ */
+export interface ITextEmbedder {
+  /** Stable identifier recorded in results, e.g. "tfidf-cosine-v1" or "onnx:multilingual-e5-small". */
+  readonly id: string;
+  /**
+   * Embed a batch. Result i corresponds to texts[i]; texts[0] is the query, the rest are candidate documents,
+   * so corpus-aware embedders (TF-IDF) may fit on the whole batch. Dense embedders can ignore that.
+   */
+  embed(texts: readonly string[]): TextVector[] | Promise<TextVector[]>;
+}
+
+/** One text to compare against the query. 'id' must be unique within a request. */
+export interface SemanticMatchCandidate {
+  id: string;
+  text: string;
+  /** Echoed back in scores and rejections (optional convenience for callers). */
+  agentId?: string;
+  serviceId?: string;
+}
+
+export interface SemanticMatchRequest {
+  queryText: string;
+  candidates: readonly SemanticMatchCandidate[];
+  /** In [0, 1]; a candidate passes when similarity >= minSimilarity. Default: the matcher's configured default (0). */
+  minSimilarity?: number;
+}
+
+export interface SemanticMatchScore {
+  id: string;
+  agentId?: string;
+  serviceId?: string;
+  /** Cosine similarity clamped to [0, 1]. */
+  similarity: number;
+  /** 1-based position among the matches that passed the threshold. */
+  rank: number;
+}
+
+export type SemanticRejectionReason = "below_min_similarity" | "empty_query" | "empty_candidate_text";
+
+/** Auditable threshold (or input) rejection; similarity is still reported where it was computed. */
+export interface SemanticRejectedCandidate {
+  id: string;
+  agentId?: string;
+  serviceId?: string;
+  similarity: number;
+  reasons: SemanticRejectionReason[];
+  detail?: string;
+}
+
+export interface SemanticMatchResult {
+  /** Candidates that passed the threshold, ranked by similarity (desc), ties by id. */
+  matches: SemanticMatchScore[];
+  rejected: SemanticRejectedCandidate[];
+  /** Threshold actually applied. */
+  minSimilarity: number;
+  embedderId: string;
+  algorithm: string;
+}
+
+/** Layer 3 matcher: score demand text against agent/service text. Pure and local. */
+export interface ISemanticMatcher {
+  match(request: SemanticMatchRequest): Promise<SemanticMatchResult>;
+}
+
+/** How Layer 3 orders the candidates that passed the similarity threshold. */
+export type SemanticRerankMode = "none" | "blend" | "semantic_only";
+
+/**
+ * Layer 3 switch and settings. Layer 3 runs ONLY when enabled === true; any other value (or omitting this)
+ * leaves Layer 1 + Layer 2 behaviour and results exactly as before.
+ */
+export interface SemanticLayerOptions {
+  enabled?: boolean;
+  /** Demand text. Required (non-blank) when enabled. */
+  queryText?: string;
+  /** In [0, 1]. Default 0 (rank only, filter nothing except unscorable candidates). */
+  minSimilarity?: number;
+  /**
+   * "blend" (default): final = (1 - semanticWeight) * layer2.total + semanticWeight * similarity.
+   * "semantic_only": final = similarity (ties by layer-2 total, then price, then ids).
+   * "none": keep Layer 2 order and score; only apply the threshold.
+   */
+  rerank?: SemanticRerankMode;
+  /** In [0, 1], used by "blend". Default 0.3. */
+  semanticWeight?: number;
+}
+
+export interface SemanticRankedCandidate {
+  /** Final rank after Layer 3. */
+  rank: number;
+  candidate: EligibleCandidate;
+  /** Layer-2 rank and breakdown, unchanged. */
+  layer2Rank: number;
+  price: ScoreBreakdown;
+  semantic: SemanticMatchScore;
+  /** Score used for the final order (see SemanticLayerOptions.rerank). */
+  finalScore: number;
+}
+
+export interface SemanticLayerResult {
+  /** Final ordering after the threshold and re-ranking (ScoringOptions.limit is applied here when Layer 3 is on). */
+  ranked: SemanticRankedCandidate[];
+  /** Layer-2 survivors removed by Layer 3, with auditable reasons. */
+  rejected: SemanticRejectedCandidate[];
+  applied: { minSimilarity: number; rerank: SemanticRerankMode; semanticWeight: number; embedderId: string; algorithm: string };
+}
+
+/** Layers composed (Layer 3 optional). Each layer only ever sees the previous layer's survivors. */
 export interface TwoLayerMatchResult {
   functional: FunctionalMatchResult;
   price: PriceMatchResult;
+  /** Present ONLY when Layer 3 was explicitly enabled; absent otherwise. */
+  semantic?: SemanticLayerResult;
 }
 
 export interface ITwoLayerMatchingEngine {
@@ -402,6 +525,8 @@ export interface ITwoLayerMatchingEngine {
     requirements: TaskRequirements,
     candidates: readonly AgentCapabilityProfile[],
     options: ScoringOptions,
+    quotes?: readonly PriceQuoteInput[],
+    semanticOptions?: SemanticLayerOptions,
   ): Promise<TwoLayerMatchResult>;
 }
 

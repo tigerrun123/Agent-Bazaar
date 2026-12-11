@@ -28,7 +28,7 @@ const common: [string, RegExp][] = [
   ["ethers / pg / fs imports", /from\s+["'](ethers|pg|fs|http|https|net|child_process)["']/],
 ];
 
-const CORE = ["decimal.ts", "profile-mapper.ts", "functional-matcher.ts", "price-matcher.ts", "wallet-policy.ts"];
+const CORE = ["decimal.ts", "profile-mapper.ts", "functional-matcher.ts", "price-matcher.ts", "wallet-policy.ts", "semantic-matcher.ts"];
 const ADAPTERS = ["eas-verifier.ts", "ledger-publisher.ts"];
 
 describe("src/ purity guard: core matching and policy files (zero I/O)", () => {
@@ -42,6 +42,28 @@ describe("src/ purity guard: core matching and policy files (zero I/O)", () => {
       assert.ok(!/globalThis/.test(c), f + " must not touch globalThis");
     });
   }
+});
+
+describe("src/semantic-matcher.ts: local, deterministic, dependency-free", () => {
+  it("imports nothing except the type-only interfaces; no randomness, clock, timers, dynamic import or model/network libraries", () => {
+    const c = code("semantic-matcher.ts");
+    const imports = [...c.matchAll(/^\s*import\s[^;]*?from\s+["']([^"']+)["']/gms)].map((m) => m[1]);
+    assert.deepEqual(imports, ["../interfaces/matching.js"]);
+    assert.ok(/import type \{[^}]*\} from "\.\.\/interfaces\/matching\.js"/.test(c), "interfaces must be a type-only import");
+    for (const [name, re] of [
+      ["Math.random", /Math\.random/],
+      ["Date", /\bDate\b/],
+      ["performance.now", /performance\.now/],
+      ["timers", /setTimeout|setInterval/],
+      ["dynamic import", /\bimport\s*\(/],
+      ["model/network libs", /onnx|transformers|openai|tensorflow|axios|http/i],
+    ] as const) assert.ok(!re.test(c), "semantic-matcher.ts contains forbidden pattern: " + name);
+  });
+  it("price-matcher.ts reaches Layer 3 only through the local module and does not enable it implicitly", () => {
+    const c = code("price-matcher.ts");
+    assert.match(c, /semanticOptions\?\.enabled === true/);
+    assert.match(c, /from "\.\/semantic-matcher\.js"/);
+  });
 });
 
 describe("src/ guard: adapters (no key-file I/O, no env, mainnet blocked)", () => {

@@ -94,3 +94,12 @@
 - 记账以 `ownAgentId` 视角入账。卖方带手续费时显式三行分录（现金 1110 借净额、手续费科目借费用、4200 贷毛额），手续费科目必须配置，不猜默认值。**这些科目与手续费口径需要 Ledger Staff 复核。**
 - 未覆盖：退款/争议/payment_authorized/job_completed 的记账映射；对真实 ALP 服务与 Base Sepolia RPC 的集成测试（本机 ALP 未安装依赖、无 RPC）；ALP 的 `readAttestation` 不返回 expirationTime，因此过期只在画像已有 `expiresAt` 时判断，否则给出提示。
 - 对 `interfaces/matching.ts` 与 JSON schema 的改动均为**可选字段的增量**（`expires_at`、`verification`）。
+
+## 9. Layer 3：可选的语义相似度匹配（默认关闭，纯本地）
+- 位置：第 1 层（硬过滤）→ 第 2 层（价格/时延/质量）→ **第 3 层（语义，可选）**。第 3 层只处理第 2 层的排序结果，不会把被第 1 层淘汰的候选"救回来"。
+- 开关：`TwoLayerMatchingEngine.match(req, candidates, scoring, quotes, semanticOptions)` 的第 5 个参数。只有 `semanticOptions.enabled === true` 才运行；省略、`{}`、`enabled:false`、`enabled:undefined` 或任何非 `true` 的值都会完全跳过（语义匹配器不会被调用，返回对象不含 `semantic` 字段，与此前的两层结果一致）。启用时必须提供非空 `queryText`；`minSimilarity`/`semanticWeight` 不在 [0,1] 会抛 `RangeError`。
+- 启用后的行为：按 `minSimilarity`（含等号）过滤，被过滤者进入 `semantic.rejected`（原因 `below_min_similarity`，并带相似度与说明）；再按 `rerank` 排序：`blend`（默认，最终分 = (1−w)·第2层总分 + w·相似度，w 默认 0.3）、`semantic_only`、`none`（保持第 2 层顺序，只做过滤）。每个候选同时带有未改动的第 2 层分项、第 2 层名次、语义分和最终分。`ScoringOptions.limit` 在启用第 3 层时改为在第 3 层之后生效（否则第 2 层可能先截掉语义上最相关的候选），此时 `price.ranked` 列出全部第 2 层幸存者。
+- 内置默认实现：`src/semantic-matcher.ts` 的 TF-IDF + 余弦相似度。分词：NFKC + 小写；英文按词切分、去停用词、轻度去复数；中日韩文按单字 + 相邻二元组（bigram），并把少量高频虚字（的、了、和…）当作分隔符。相似度夹在 [0,1] 并四舍五入到 12 位：相同文本恰为 1，无共同词恰为 0。输入文本由 `extractProfileText(profile, service)` 生成（显示名、服务标题/描述、能力标签、输入/输出 MIME 与协议；不含价格、ID、钱包）。
+- 为什么选 TF-IDF + 余弦作为默认：零依赖、零网络、完全确定性（可复现、可审计、可单测）、中英文都能跑、每个分数都能解释到具体词项；候选量是几十到几百个服务描述，不需要神经模型的开销。局限：只是词面匹配，不懂同义词、不能跨语言（中文查询匹配不到英文描述），也不区分繁简体。
+- 以后接本地嵌入模型：实现 `ITextEmbedder`（`id` + `embed(texts): number[][] | Map<string, number>[]`，第 0 条是查询，其余是候选，可同步或异步），用 `new SemanticMatcher({ embedder })` 构造，再通过 `new TwoLayerMatchingEngine({ semanticMatcher })` 注入；调用方代码不变。要求：本地运行、不联网、不读密钥、同输入同输出。稠密向量的负余弦会被夹为 0。测试里有一个"概念轴"假嵌入器证明可替换（能匹配 TF-IDF 匹配不到的同义词）。
+- 未做：没有接入真实的 sentence-transformers/ONNX 模型；阈值和 `semanticWeight` 的默认值没有用真实数据校准；繁简转换、同义词表、分词词典都没有。

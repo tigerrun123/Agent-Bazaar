@@ -17,6 +17,7 @@
  *             metrics are used with their evidence weight halved (qualityBasis "self_reported_discounted").
  *             Verified metrics are taken from the profile as given; this module does not re-verify them.
  * Ties on total are broken by lower effective price, then agentId, then serviceId (deterministic).
+ * Layer 3 (optional semantic similarity) is wired in TwoLayerMatchingEngine only; disabled unless semanticOptions.enabled === true.
  * Local-only: no I/O, no network, no keys.
  */
 import type {
@@ -24,6 +25,7 @@ import type {
   EligibleCandidate,
   FunctionalMatchResult,
   IPriceMatcher,
+  ISemanticMatcher,
   ITwoLayerMatchingEngine,
   PriceMatchResult,
   PriceQuoteInput,
@@ -34,11 +36,17 @@ import type {
   ScoreComponent,
   ScoringOptions,
   ScoringWeights,
+  SemanticLayerOptions,
+  SemanticLayerResult,
+  SemanticRankedCandidate,
+  SemanticRejectedCandidate,
+  SemanticRerankMode,
   TaskRequirements,
   TwoLayerMatchResult,
 } from "../interfaces/matching.js";
 import { cmpDecimal, toNumber } from "./decimal.js";
 import { FunctionalMatcher, type FunctionalMatcherOptions } from "./functional-matcher.js";
+import { SemanticMatcher, assertUnitInterval, extractProfileText } from "./semantic-matcher.js";
 
 export const ALGORITHM_ID = "acr-price-matcher/v0.1: price=min/p, latency=min(p95)/p95, quality=shrunk(completion*(1-dispute))";
 export const DEFAULT_MIN_VERIFIED_JOBS = 10;
@@ -185,30 +193,46 @@ function comp(raw: number | null, normalized: number, weight: number, note: stri
   return { raw, normalized, weight, contribution: normalized * weight, note };
 }
 
-export interface TwoLayerEngineOptions extends FunctionalMatcherOptions {}
+export interface TwoLayerEngineOptions extends FunctionalMatcherOptions {
+  /** Layer 3 implementation. Only used when a call enables it; defaults to the built-in TF-IDF + cosine SemanticMatcher. */
+  semanticMatcher?: ISemanticMatcher;
+}
+
+export const DEFAULT_SEMANTIC_WEIGHT = 0.3;
 
 export class TwoLayerMatchingEngine implements ITwoLayerMatchingEngine {
   private readonly functional: FunctionalMatcher;
   private readonly price: PriceMatcher;
   private readonly now: () => Date;
+  private readonly semantic: ISemanticMatcher;
 
   constructor(options: TwoLayerEngineOptions = {}) {
     this.now = options.now ?? (() => new Date());
     this.functional = new FunctionalMatcher({ now: this.now });
     this.price = new PriceMatcher({ now: this.now });
+    this.semantic = options.semanticMatcher ?? new SemanticMatcher();
   }
 
   /**
-   * filter (Layer 1) -> budget re-check against live quotes -> rank (Layer 2).
+   * filter (Layer 1) -> budget re-check against live quotes -> rank (Layer 2) -> [optional] semantic filter/re-rank (Layer 3).
    * 'quotes' is an optional 4th parameter (compatible with ITwoLayerMatchingEngine): a still-valid quote
    * above the buyer's budget cap eliminates the candidate (over_budget), because Layer 1 can only see static prices.
+   *
+   * Layer 3 runs only when semanticOptions.enabled === true. Otherwise it is skipped completely: the semantic matcher is
+   * never called and the returned object has no 'semantic' key, i.e. it is identical to the two-layer result.
+   * When enabled, ScoringOptions.limit is applied AFTER Layer 3 (so Layer 2 cannot cut off a semantically good candidate);
+   * result.price then lists every Layer-2 survivor and result.semantic.ranked is the final, limited ordering.
    */
   async match(
     requirements: TaskRequirements,
     candidates: readonly AgentCapabilityProfile[],
     options: ScoringOptions,
     quotes: readonly PriceQuoteInput[] = [],
+    semanticOptions?: SemanticLayerOptions,
   ): Promise<TwoLayerMatchResult> {
+    const semanticOn = semanticOptions?.enabled === true;
+    const layer3 = semanticOn ? validateSemanticOptions(semanticOptions as SemanticLayerOptions) : undefined;
+
     const layer1 = this.functional.matchSync(requirements, candidates);
     const nowMs = this.now().getTime();
     const quoteByKey = new Map<string, PriceQuoteInput>();
@@ -231,7 +255,83 @@ export class TwoLayerMatchingEngine implements ITwoLayerMatchingEngine {
       }
     }
     const functional: FunctionalMatchResult = { eligible, rejected };
-    const price = await this.price.rank(eligible, quotes, options);
-    return { functional, price };
+    if (layer3 === undefined) {
+      const price = await this.price.rank(eligible, quotes, options);
+      return { functional, price };
+    }
+
+    const price = await this.price.rank(eligible, quotes, { ...options, limit: undefined });
+    const sem = await this.semantic.match({
+      queryText: layer3.queryText,
+      minSimilarity: layer3.minSimilarity,
+      candidates: price.ranked.map((r, i) => ({
+        id: String(i),
+        text: extractProfileText(r.candidate.profile, r.candidate.service),
+        agentId: r.candidate.agentId,
+        serviceId: r.candidate.serviceId,
+      })),
+    });
+
+    const entries = sem.matches.map((m) => {
+      const l2 = price.ranked[Number(m.id)] as RankedCandidate;
+      const finalScore =
+        layer3.rerank === "none"
+          ? l2.score.total
+          : layer3.rerank === "semantic_only"
+            ? m.similarity
+            : (1 - layer3.semanticWeight) * l2.score.total + layer3.semanticWeight * m.similarity;
+      return { l2, m, finalScore };
+    });
+    entries.sort((a, b) => {
+      if (layer3.rerank === "none") return a.l2.rank - b.l2.rank;
+      if (b.finalScore !== a.finalScore) return b.finalScore - a.finalScore;
+      if (b.l2.score.total !== a.l2.score.total) return b.l2.score.total - a.l2.score.total;
+      const pc = cmpDecimal(a.l2.score.effectivePriceUsdc, b.l2.score.effectivePriceUsdc);
+      if (pc !== 0) return pc;
+      if (a.l2.candidate.agentId !== b.l2.candidate.agentId) return a.l2.candidate.agentId < b.l2.candidate.agentId ? -1 : 1;
+      return a.l2.candidate.serviceId < b.l2.candidate.serviceId ? -1 : a.l2.candidate.serviceId > b.l2.candidate.serviceId ? 1 : 0;
+    });
+    const limited = options.limit !== undefined ? entries.slice(0, options.limit) : entries;
+    const ranked: SemanticRankedCandidate[] = limited.map((e, i) => ({
+      rank: i + 1,
+      candidate: e.l2.candidate,
+      layer2Rank: e.l2.rank,
+      price: e.l2.score,
+      semantic: e.m,
+      finalScore: e.finalScore,
+    }));
+    const semantic: SemanticLayerResult = {
+      ranked,
+      rejected: sem.rejected as SemanticRejectedCandidate[],
+      applied: {
+        minSimilarity: sem.minSimilarity,
+        rerank: layer3.rerank,
+        semanticWeight: layer3.semanticWeight,
+        embedderId: sem.embedderId,
+        algorithm: sem.algorithm,
+      },
+    };
+    return { functional, price, semantic };
   }
+}
+
+interface ValidatedSemanticOptions {
+  queryText: string;
+  minSimilarity: number;
+  rerank: SemanticRerankMode;
+  semanticWeight: number;
+}
+
+function validateSemanticOptions(o: SemanticLayerOptions): ValidatedSemanticOptions {
+  if (typeof o.queryText !== "string" || o.queryText.trim() === "") {
+    throw new RangeError("semantic layer is enabled but queryText is missing or blank");
+  }
+  const rerank = o.rerank ?? "blend";
+  if (rerank !== "none" && rerank !== "blend" && rerank !== "semantic_only") throw new RangeError("unknown semantic rerank mode: " + String(rerank));
+  return {
+    queryText: o.queryText,
+    minSimilarity: assertUnitInterval(o.minSimilarity ?? 0, "minSimilarity"),
+    rerank,
+    semanticWeight: assertUnitInterval(o.semanticWeight ?? DEFAULT_SEMANTIC_WEIGHT, "semanticWeight"),
+  };
 }
