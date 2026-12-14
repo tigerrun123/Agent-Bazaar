@@ -1,3 +1,5 @@
+> **总纲提示：** 本设计必须遵守 [acr/docs/financial-design-framework.md](docs/financial-design-framework.md)（Agent 生态金融设计四件套 / Agent Exchange 金融设计总纲）。
+
 # ACR（Agent Commerce Runtime）架构摘要 v0.1
 
 > 基线：fork 自 `Agent-Bazaar/Agent-Bazaar`（MIT），基线提交 `369cd6a`（上游 main，2026-04-08）。

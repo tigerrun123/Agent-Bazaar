@@ -1,3 +1,5 @@
+> **总纲提示：** 本设计必须遵守 `acr/docs/financial-design-framework.md`（Agent 生态金融设计四件套 / Agent Exchange 金融设计总纲）。
+
 # ACR 资本闭环（capital-loop）设计稿 v0.1
 
 状态：**供 Bruce 评审的设计，不是实现，也不是法律意见。** 分支 `capital-loop-design`（基于 `agent-exchange-init`）。配套类型文件：`acr/interfaces/capital.ts`（只有类型，已用 strict tsc 编译）。
