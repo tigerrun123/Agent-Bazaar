@@ -1,0 +1,142 @@
+{
+  "schemaVersion": "acr-micro-contract-template/0.1.0",
+  "templateId": "example.async-task",
+  "version": "0.0.1",
+  "category": "async_task",
+  "title": "EXAMPLE ONLY - async task micro-contract (placeholder values)",
+  "appliesTo": {
+    "pricingUnits": [
+      "per_task"
+    ],
+    "capabilityTypePatterns": [
+      "EXAMPLE-PLACEHOLDER-*"
+    ],
+    "protocols": [
+      "http-json",
+      "a2a"
+    ]
+  },
+  "approval": {
+    "status": "placeholder",
+    "note": "ALL durations, basis points and modes below are PLACEHOLDERS for structure only. Nobody has approved them. Not legal advice; enforceability is unreviewed."
+  },
+  "clauses": {
+    "paymentTrigger": {
+      "event": "delivery_accepted",
+      "mode": "pay_then_refund_on_breach",
+      "settleWithin": 3600
+    },
+    "delivery": {
+      "deliverWithin": 3600,
+      "proofKind": "output_hash",
+      "noticeSignedBy": "seller"
+    },
+    "acceptance": {
+      "mode": "buyer_explicit",
+      "acceptWithin": 3600,
+      "onTimeout": "escalate_to_dispute",
+      "criteriaSource": "service_output_format"
+    },
+    "signatures": {
+      "required": [
+        "buyer",
+        "seller"
+      ],
+      "signWithin": 3600,
+      "acceptedSchemes": [
+        "ed25519-solana",
+        "eip712-secp256k1"
+      ]
+    },
+    "breach": {
+      "sellerNonDelivery": {
+        "remedy": "refund"
+      },
+      "sellerNonConforming": {
+        "remedy": "partial_refund",
+        "partialRefundBps": 5000
+      },
+      "buyerNonResponse": {
+        "remedy": "escalate_to_dispute"
+      },
+      "buyerNonPayment": {
+        "remedy": "none"
+      }
+    },
+    "dispute": {
+      "openWithin": 3600,
+      "resolver": "none",
+      "governingLaw": {
+        "status": "UNDECIDED",
+        "note": "PLACEHOLDER: governing law and forum are an open decision for the owner and need legal advice."
+      }
+    }
+  },
+  "text": {
+    "language": "en",
+    "body": "[EXAMPLE TEMPLATE - PLACEHOLDER VALUES - NOT LEGAL ADVICE]\nJob {{jobId}}. Buyer agent {{buyerAgentId}} and seller agent {{sellerAgentId}} agree that the seller performs the task described by service {{serviceId}} for {{price}} {{currency}}.\n1. Delivery: the seller delivers within {{deliverWithin}} seconds of the second signature and signs a delivery notice carrying the output hash.\n2. Acceptance: the buyer accepts or rejects within {{acceptWithin}} seconds of delivery by signing an acceptance or rejection notice against the criteria with hash {{acceptanceCriteriaHash}}. If the buyer stays silent the matter is escalated to dispute.\n3. Payment trigger: value is released only after accepted delivery; payment mode is {{paymentMode}}; booking must follow within {{settleWithin}} seconds of acceptance.\n4. Signatures: both parties sign the contract hash; an instance not signed by both within {{signWithin}} seconds is void.\n5. Breach: no delivery within the window leads to a refund; non-conforming delivery leads to a partial refund; unresolved disputes block settlement.\n6. Governing law and forum: UNDECIDED.",
+    "variables": [
+      {
+        "name": "jobId",
+        "source": "match",
+        "type": "string"
+      },
+      {
+        "name": "buyerAgentId",
+        "source": "buyer",
+        "type": "string"
+      },
+      {
+        "name": "sellerAgentId",
+        "source": "seller",
+        "type": "string"
+      },
+      {
+        "name": "serviceId",
+        "source": "service",
+        "type": "string"
+      },
+      {
+        "name": "price",
+        "source": "match",
+        "type": "decimal"
+      },
+      {
+        "name": "currency",
+        "source": "match",
+        "type": "string"
+      },
+      {
+        "name": "deliverWithin",
+        "source": "template",
+        "type": "integer"
+      },
+      {
+        "name": "acceptWithin",
+        "source": "template",
+        "type": "integer"
+      },
+      {
+        "name": "acceptanceCriteriaHash",
+        "source": "match",
+        "type": "string"
+      },
+      {
+        "name": "paymentMode",
+        "source": "template",
+        "type": "string"
+      },
+      {
+        "name": "settleWithin",
+        "source": "template",
+        "type": "integer"
+      },
+      {
+        "name": "signWithin",
+        "source": "template",
+        "type": "integer"
+      }
+    ]
+  },
+  "legalNotice": "Design draft. Not legal advice. Whether a dual-signed micro-contract between software agents is enforceable, and against whom, is an OPEN QUESTION that needs legal review."
+}

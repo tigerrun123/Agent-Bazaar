@@ -1,0 +1,552 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://acr.local/schemas/micro-contract-template.schema.json",
+  "title": "ACR micro-contract template (DRAFT v0.1)",
+  "description": "Structure of one preset micro-contract template per service category. Mirrors interfaces/contract.ts MicroContractTemplate. Every duration/percentage is a parameter a human must approve; values in any example are PLACEHOLDERS. Not legal advice; enforceability is an open question.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "templateId",
+    "version",
+    "category",
+    "title",
+    "appliesTo",
+    "approval",
+    "clauses",
+    "text",
+    "legalNotice"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "acr-micro-contract-template/0.1.0"
+    },
+    "templateId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "category": {
+      "enum": [
+        "instant_call",
+        "async_task",
+        "metered_usage",
+        "data_transfer"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "appliesTo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pricingUnits",
+        "capabilityTypePatterns"
+      ],
+      "properties": {
+        "pricingUnits": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "per_request",
+              "per_1k_tokens",
+              "per_minute",
+              "per_mb",
+              "per_task"
+            ]
+          }
+        },
+        "capabilityTypePatterns": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "protocols": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "http-json",
+              "a2a",
+              "mcp",
+              "gateway-ws",
+              "acp"
+            ]
+          }
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "note"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "placeholder",
+            "approved"
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "parameterSetId"
+          ],
+          "properties": {
+            "parameterSetId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "approvedBy": {
+              "type": "string"
+            },
+            "approvedAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "approved"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "parameters"
+        ],
+        "properties": {
+          "parameters": {
+            "$ref": "#/$defs/approvedParameters"
+          }
+        }
+      }
+    },
+    "clauses": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "paymentTrigger",
+        "delivery",
+        "acceptance",
+        "signatures",
+        "breach",
+        "dispute"
+      ],
+      "properties": {
+        "paymentTrigger": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "event",
+            "mode",
+            "settleWithin"
+          ],
+          "properties": {
+            "event": {
+              "const": "delivery_accepted"
+            },
+            "mode": {
+              "enum": [
+                "pay_then_refund_on_breach",
+                "escrow_release_on_acceptance",
+                "pay_after_acceptance"
+              ]
+            },
+            "settleWithin": {
+              "$ref": "#/$defs/seconds"
+            }
+          }
+        },
+        "delivery": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deliverWithin",
+            "proofKind",
+            "noticeSignedBy"
+          ],
+          "properties": {
+            "deliverWithin": {
+              "$ref": "#/$defs/seconds"
+            },
+            "proofKind": {
+              "enum": [
+                "output_hash",
+                "http_response_hash",
+                "callback_receipt"
+              ]
+            },
+            "noticeSignedBy": {
+              "const": "seller"
+            }
+          }
+        },
+        "acceptance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "acceptWithin",
+            "onTimeout",
+            "criteriaSource"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "buyer_explicit",
+                "auto_schema_check"
+              ]
+            },
+            "acceptWithin": {
+              "$ref": "#/$defs/seconds"
+            },
+            "onTimeout": {
+              "enum": [
+                "deem_accepted",
+                "escalate_to_dispute"
+              ]
+            },
+            "criteriaSource": {
+              "enum": [
+                "service_output_format",
+                "buyer_supplied_at_match",
+                "template_default"
+              ]
+            }
+          }
+        },
+        "signatures": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "required",
+            "signWithin",
+            "acceptedSchemes"
+          ],
+          "properties": {
+            "required": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "buyer",
+                  "seller"
+                ]
+              }
+            },
+            "signWithin": {
+              "$ref": "#/$defs/seconds"
+            },
+            "acceptedSchemes": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "eip712-secp256k1",
+                  "ed25519-solana"
+                ]
+              }
+            }
+          }
+        },
+        "breach": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sellerNonDelivery",
+            "sellerNonConforming",
+            "buyerNonResponse",
+            "buyerNonPayment"
+          ],
+          "properties": {
+            "sellerNonDelivery": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "remedy"
+              ],
+              "properties": {
+                "remedy": {
+                  "enum": [
+                    "no_charge",
+                    "refund"
+                  ]
+                },
+                "penaltyBps": {
+                  "$ref": "#/$defs/bps"
+                }
+              }
+            },
+            "sellerNonConforming": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "remedy"
+              ],
+              "properties": {
+                "remedy": {
+                  "enum": [
+                    "no_charge",
+                    "refund",
+                    "partial_refund"
+                  ]
+                },
+                "partialRefundBps": {
+                  "$ref": "#/$defs/bps"
+                }
+              },
+              "if": {
+                "properties": {
+                  "remedy": {
+                    "const": "partial_refund"
+                  }
+                },
+                "required": [
+                  "remedy"
+                ]
+              },
+              "then": {
+                "required": [
+                  "remedy",
+                  "partialRefundBps"
+                ],
+                "properties": {
+                  "remedy": {
+                    "type": "string"
+                  },
+                  "partialRefundBps": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "buyerNonResponse": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "remedy"
+              ],
+              "properties": {
+                "remedy": {
+                  "enum": [
+                    "deem_accepted",
+                    "escalate_to_dispute"
+                  ]
+                }
+              }
+            },
+            "buyerNonPayment": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "remedy"
+              ],
+              "properties": {
+                "remedy": {
+                  "enum": [
+                    "mark_defaulted_and_record",
+                    "none"
+                  ]
+                },
+                "penaltyBps": {
+                  "$ref": "#/$defs/bps"
+                }
+              }
+            }
+          }
+        },
+        "dispute": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "openWithin",
+            "resolver",
+            "governingLaw"
+          ],
+          "properties": {
+            "openWithin": {
+              "$ref": "#/$defs/seconds"
+            },
+            "resolver": {
+              "enum": [
+                "none",
+                "verification_staff_advisory",
+                "human_arbitrator"
+              ]
+            },
+            "governingLaw": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "note"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "UNDECIDED"
+                    },
+                    "note": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "law",
+                    "forum"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "DECIDED"
+                    },
+                    "law": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "forum": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "body",
+        "variables"
+      ],
+      "properties": {
+        "language": {
+          "enum": [
+            "zh",
+            "en"
+          ]
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "source",
+              "type"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+              },
+              "source": {
+                "enum": [
+                  "match",
+                  "service",
+                  "buyer",
+                  "seller",
+                  "clock",
+                  "template"
+                ]
+              },
+              "type": {
+                "enum": [
+                  "string",
+                  "decimal",
+                  "datetime",
+                  "integer"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "legalNotice": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "$defs": {
+    "seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Whole seconds. A parameter; no default exists."
+    },
+    "bps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "Basis points of the contract price. A parameter; no default exists."
+    },
+    "approvedParameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parameterSetId",
+        "approvedBy",
+        "approvedAt"
+      ],
+      "properties": {
+        "parameterSetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvedBy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}
