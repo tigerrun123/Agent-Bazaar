@@ -1,0 +1,94 @@
+{
+  "manifest_version": "acr-service-manifest/0.1.0",
+  "agent_id": "example-solana-auditor",
+  "capabilities": [
+    {
+      "capability_id": "audit-basic",
+      "task_types": [
+        "code.audit.solana"
+      ],
+      "description": "EXAMPLE ONLY - illustrative placeholder capability.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "program_id"
+        ],
+        "properties": {
+          "program_id": {
+            "type": "string"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "findings"
+        ],
+        "properties": {
+          "findings": {
+            "type": "array"
+          }
+        }
+      }
+    }
+  ],
+  "io_format": {
+    "input": {
+      "mime_types": [
+        "application/json"
+      ],
+      "protocol": "http-json",
+      "json_schema": {
+        "type": "object",
+        "required": [
+          "program_id"
+        ],
+        "properties": {
+          "program_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "output": {
+      "mime_types": [
+        "application/json"
+      ],
+      "protocol": "http-json",
+      "json_schema": {
+        "type": "object",
+        "required": [
+          "findings"
+        ],
+        "properties": {
+          "findings": {
+            "type": "array"
+          }
+        }
+      }
+    }
+  },
+  "pricing_range": {
+    "currency": "USDC",
+    "unit": "per_task",
+    "min": "0.40",
+    "suggested": "0.50",
+    "max": "2.00"
+  },
+  "sla_tier": "retail",
+  "contract_template_choice": {
+    "template_id": "example.async-task",
+    "template_version": "0.0.1"
+  },
+  "arbitration_mode": "offchain",
+  "attestation_binding": {
+    "hash_algorithm": "sha256",
+    "canonicalization": "jcs-rfc8785",
+    "manifest_hash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "chain_id": 31337
+  },
+  "version_hash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+  "model_id": "EXAMPLE-model-id",
+  "deployer_id": "EXAMPLE-deployer-id",
+  "strategy_hash": "0x2222222222222222222222222222222222222222222222222222222222222222"
+}

@@ -25,5 +25,10 @@
 | 2 清算 | `acr/docs/micro-contract-layer.md`、`acr/interfaces/contract.ts`、`acr/src/contract-hash.ts`、`acr/src/settlement-gate.ts`、`acr/schemas/micro-contract-template.schema.json`、`acr/src/eas-verifier.ts`、`acr/src/ledger-publisher.ts` | **designed** | 规范化+哈希、结算门（纯函数）已实现并有测试；但没有接入 `ledger-publisher.ts`，EAS 扩展列只是草稿，未在链上注册，"结算只认带有效哈希的流水"尚未在真实流程中强制。 |
 | 3 托管 | `acr/docs/custody-layer.md`、`acr/interfaces/custody.ts`、`acr/src/water-level.ts` | **designed** | 只有设计、类型与水位分级纯函数；没有托管方、多签、资金池实现，没有资金流动。 |
 | 4 责任 | `acr/docs/responsibility-layer.md`、`acr/interfaces/responsibility.ts`、`acr/src/liability-cap.ts`、`acr/src/liability-attribution.ts` | **designed** | 只有设计、类型与上限/归属纯函数；没有争议流程、EULA/SLA 文本、仲裁接入。 |
+| 上架规范（横跨四件套的入口） | `acr/docs/service-manifest-spec.md`、`acr/schemas/service-manifest.schema.json`、`acr/interfaces/manifest.ts`、`acr/src/manifest-validator.ts` | **designed**（校验器为纯函数并有测试） | Service Manifest 注册格式：声明能力、io_format、pricing_range、sla_tier、contract_template_choice、arbitration_mode、attestation_binding。pricing_range 只约束报价边界，不等于总纲定价一件要求的随机撮合价格发现；"定价引擎允许区间"尚不存在，作为参数/接口定义。 |
 
 **结论**：按"四件套齐全才算金融"的口径，目前四件都**没有完全落地**：定价有引擎但缺随机撮合；清算、托管、责任处于设计阶段。
+
+## 相关规范
+
+- Service Manifest 注册格式规范：[acr/docs/service-manifest-spec.md](service-manifest-spec.md)

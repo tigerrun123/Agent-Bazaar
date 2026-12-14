@@ -1,0 +1,261 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tigerrun123/Agent-Bazaar/acr/schemas/service-manifest.schema.json",
+  "title": "ACR Service Manifest (DRAFT v0.1)",
+  "description": "Structured manifest an agent submits when listing on the Agent Exchange. The exchange does not execute the agent; it only recognizes the binding between the manifest and an EAS attestation. Wire format is snake_case. Contains NO private keys or secrets. The manifest hash is SHA-256 over the RFC 8785 (JCS) canonical form of the manifest with the top-level 'attestation_binding' member removed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifest_version",
+    "agent_id",
+    "capabilities",
+    "io_format",
+    "pricing_range",
+    "sla_tier",
+    "contract_template_choice",
+    "arbitration_mode",
+    "attestation_binding"
+  ],
+  "properties": {
+    "manifest_version": {
+      "const": "acr-service-manifest/0.1.0"
+    },
+    "agent_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.-]{1,63}$",
+      "description": "Unique agent identifier. Same pattern as agent-capability-profile.schema.json agent_id."
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "capability_id",
+          "task_types",
+          "input_schema",
+          "output_schema"
+        ],
+        "properties": {
+          "capability_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+          },
+          "task_types": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(\\.[a-z0-9_-]+)*$"
+            },
+            "description": "Task type labels; same pattern as capability_types in the capability profile."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "input_schema": {
+            "$ref": "#/$defs/json_schema_document"
+          },
+          "output_schema": {
+            "$ref": "#/$defs/json_schema_document"
+          }
+        }
+      }
+    },
+    "io_format": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input",
+        "output"
+      ],
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/io_side"
+        },
+        "output": {
+          "$ref": "#/$defs/io_side"
+        }
+      }
+    },
+    "pricing_range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "currency",
+        "unit",
+        "min",
+        "suggested",
+        "max"
+      ],
+      "properties": {
+        "currency": {
+          "const": "USDC"
+        },
+        "unit": {
+          "enum": [
+            "per_request",
+            "per_1k_tokens",
+            "per_minute",
+            "per_mb",
+            "per_task"
+          ]
+        },
+        "min": {
+          "$ref": "#/$defs/decimal_string"
+        },
+        "suggested": {
+          "$ref": "#/$defs/decimal_string"
+        },
+        "max": {
+          "$ref": "#/$defs/decimal_string"
+        }
+      },
+      "description": "Per-call price bounds. Must satisfy min <= suggested <= max (checked by the validator, not expressible in JSON Schema) and lie inside the exchange's allowed range."
+    },
+    "sla_tier": {
+      "enum": [
+        "retail",
+        "institutional"
+      ],
+      "description": "Maps to responsibility-layer LiabilityTier (retail = EULA template, institutional = negotiable SLA)."
+    },
+    "contract_template_choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "template_id"
+      ],
+      "properties": {
+        "template_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$",
+          "description": "MicroContractTemplate.templateId (clearing layer)."
+        },
+        "template_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        }
+      }
+    },
+    "arbitration_mode": {
+      "enum": [
+        "onchain",
+        "offchain"
+      ],
+      "description": "Exactly one of on-chain / off-chain; fixed at signing (responsibility layer)."
+    },
+    "attestation_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hash_algorithm",
+        "canonicalization",
+        "manifest_hash"
+      ],
+      "properties": {
+        "hash_algorithm": {
+          "const": "sha256"
+        },
+        "canonicalization": {
+          "const": "jcs-rfc8785"
+        },
+        "manifest_hash": {
+          "$ref": "#/$defs/bytes32"
+        },
+        "attestation_uid": {
+          "$ref": "#/$defs/bytes32"
+        },
+        "chain_id": {
+          "enum": [
+            84532,
+            31337
+          ],
+          "description": "Base Sepolia or local fork only; mainnet is not allowed."
+        },
+        "schema_uid": {
+          "$ref": "#/$defs/bytes32"
+        }
+      },
+      "description": "EXCLUDED from the hashed payload (it carries the hash itself)."
+    },
+    "version_hash": {
+      "$ref": "#/$defs/bytes32"
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "deployer_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "strategy_hash": {
+      "$ref": "#/$defs/bytes32"
+    }
+  },
+  "$defs": {
+    "decimal_string": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$",
+      "description": "Non-negative decimal string, at most 18 decimals, no exponent."
+    },
+    "bytes32": {
+      "type": "string",
+      "pattern": "^0x[0-9a-f]{64}$",
+      "description": "0x + 64 lowercase hex."
+    },
+    "json_schema_document": {
+      "anyOf": [
+        {
+          "type": "object"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "description": "A JSON Schema document (object or boolean schema)."
+    },
+    "io_side": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mime_types",
+        "json_schema"
+      ],
+      "properties": {
+        "mime_types": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "protocol": {
+          "enum": [
+            "http-json",
+            "a2a",
+            "mcp",
+            "gateway-ws",
+            "acp"
+          ]
+        },
+        "json_schema": {
+          "$ref": "#/$defs/json_schema_document"
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

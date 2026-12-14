@@ -105,3 +105,8 @@
 - 为什么选 TF-IDF + 余弦作为默认：零依赖、零网络、完全确定性（可复现、可审计、可单测）、中英文都能跑、每个分数都能解释到具体词项；候选量是几十到几百个服务描述，不需要神经模型的开销。局限：只是词面匹配，不懂同义词、不能跨语言（中文查询匹配不到英文描述），也不区分繁简体。
 - 以后接本地嵌入模型：实现 `ITextEmbedder`（`id` + `embed(texts): number[][] | Map<string, number>[]`，第 0 条是查询，其余是候选，可同步或异步），用 `new SemanticMatcher({ embedder })` 构造，再通过 `new TwoLayerMatchingEngine({ semanticMatcher })` 注入；调用方代码不变。要求：本地运行、不联网、不读密钥、同输入同输出。稠密向量的负余弦会被夹为 0。测试里有一个"概念轴"假嵌入器证明可替换（能匹配 TF-IDF 匹配不到的同义词）。
 - 未做：没有接入真实的 sentence-transformers/ONNX 模型；阈值和 `semanticWeight` 的默认值没有用真实数据校准；繁简转换、同义词表、分词词典都没有。
+
+## 相关规范
+
+- Service Manifest 注册格式规范：[acr/docs/service-manifest-spec.md](docs/service-manifest-spec.md)
+- 金融设计总纲：[acr/docs/financial-design-framework.md](docs/financial-design-framework.md)
